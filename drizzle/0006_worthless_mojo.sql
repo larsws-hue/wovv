@@ -1,0 +1,1 @@
+ALTER TABLE `customers` ADD `customer_type` text DEFAULT 'business' NOT NULL;

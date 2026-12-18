@@ -1,0 +1,48 @@
+WOVV PLUKKLISTE – FULL KILDEKODE
+
+Dette er kildekoden til siste lagrede versjon av Wovv plukkliste.
+Versjon: ac021d0f3906452198db8517fe79c24c1158182b
+
+VIKTIG OM WEBHUSET
+Denne ZIP-en er en kildekodeeksport, ikke en ferdig PHP-installasjon.
+Den kan ikke kjøres ved å laste filene rett opp på et PHP 8.4-webhotell.
+Appen er bygget i TypeScript/React med Vinext og Cloudflare Workers.
+Den bruker Cloudflare D1 (SQLite) og R2 til dokumenter og sikkerhetskopier.
+Innloggingen er avhengig av ChatGPT Sites sin autentisering.
+
+INNHOLD
+- app/: grensesnitt, API-er, PDF-tolkning og generering av plukklister
+- db/ og drizzle/: databaseskjema og SQL-migreringer
+- public/: logo, PDF-skrifter og øvrige statiske filer
+- build/, scripts/, vendor/ og konfigurasjonsfiler
+- package.json og pnpm-lock.yaml: avhengigheter og låste versjoner
+- FILOVERSIKT.json: SHA-256 for hver medfølgende prosjektfil
+
+Alle Git-sporede prosjektfiler er med. Git-historikk, node_modules,
+lokale mellomlagre, installerte avhengigheter og driftshemmeligheter følger ikke med.
+
+DATA SOM MÅ EKSPORTERES SEPARAT
+Ordre, kunder, lager, historikk og opplastede dokumenter ligger i den
+aktive portalens database/fillagring og følger ikke med kildekoden.
+Før flytting: åpne «Eksport og sikkerhetskopi» i portalen og velg
+«Full sikkerhetskopi». Ta vare på JSON-filen. Tilpasning av importen kan
+bli nødvendig dersom lagringsløsningen endres.
+
+FOR Å KJØRE UTENFOR CHATGPT SITES
+1. Installer Node.js (prosjektet krever minst 22.13.0) og pnpm iht. package.json.
+2. Installer avhengighetene med pnpm install --frozen-lockfile.
+3. Konfigurer egen Cloudflare Worker med D1- og R2-bindinger,
+   eller tilpass serverkoden til ønsket plattform.
+4. Erstatt Sites-innloggingen med en egen, verifisert innlogging og tilgangskontroll.
+   Ikke stol på bruker-ID-/e-post-headere sendt av klienten.
+5. Tilpass Sites-spesifikke bygge- og hostingfiler til egen drift.
+6. Kjør migreringene på egen database og importer sikkerhetskopien med
+   en kontrollert import. SQL-filene er SQLite-migreringer, ikke MySQL-import.
+7. Test PDF-opplasting, lager, statuser, plukklister og fakturagrunnlag før bruk.
+
+FOR VANLIG WEBHUSET PHP/MYSQL-WEBHOTELL
+Serverdelen, autentiseringen og database-/fillagringen må tilpasses
+PHP/MySQL. En slik konvertering er ikke utført i denne ZIP-en.
+Den komplette kildekoden er med som grunnlag for dette arbeidet.
+
+Denne eksporten endrer ikke den aktive portalen eller dens tilgang.

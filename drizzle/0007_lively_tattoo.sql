@@ -1,0 +1,1 @@
+ALTER TABLE `products` ADD `weight_grams` integer;
