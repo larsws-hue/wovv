@@ -46,6 +46,9 @@ const ore = (v: unknown) => {
 type SmLine = { line_type?: string; item_sku?: string; item_name?: string; quantity?: number | string; amount_including_vat?: number | string; currency_code?: string };
 type SmOrder = { id: number; order_id?: string; ordered_at?: string; created_at?: string; order_status?: string; order_lines?: SmLine[] };
 
+/** Ordrenummer fra Shipmondo vises med #-prefiks, f.eks. #1001. */
+export const withHash = (n: string) => { const t = n.trim(); return t.startsWith("#") ? t : "#" + t; };
+
 const SHIPPING = new Set(["shipping", "shipping_fee", "freight"]);
 const FEES = new Set(["payment_fee", "fee", "gift_card", "giftcard"]);
 
@@ -72,7 +75,7 @@ export function toDraft(o: SmOrder): ShipmondoDraft {
   const orderedAt = o.ordered_at || o.created_at || new Date().toISOString();
   return {
     shipmondoId: o.id,
-    orderNumber: String(o.order_id || o.id),
+    orderNumber: withHash(String(o.order_id || o.id)),
     orderDate: osloDate(orderedAt),
     status: String(o.order_status || ""),
     currency: currency || "NOK",
