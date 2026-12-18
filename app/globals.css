@@ -107,3 +107,4 @@ input:not([type=checkbox]),textarea,select,.op-fields input,.op-fields select,.o
 .inbox-actions{display:flex;gap:8px;justify-content:flex-end}.inbox-actions .secondary{padding:7px 12px}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:860px){.inbox-item{grid-template-columns:1fr}.inbox-actions{justify-content:flex-start}}
+.inbox-sm{display:grid;gap:4px}.inbox-sm span{display:inline-flex;gap:6px;align-items:center;font-weight:600;color:#2b3f55}.inbox-sm small{color:#64758a;font-size:12px}.inbox-status svg{display:inline-block;vertical-align:-2px;margin-right:3px}

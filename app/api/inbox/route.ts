@@ -3,21 +3,23 @@ import { getChatGPTUser } from "../../chatgpt-auth";
 import { getDocumentsBucket, getRawDb } from "../../../db";
 import { auditStatement } from "../../portal-server";
 import { inboxAddress, inboxConfig, inboxState, pollInbox } from "../../../lib/inbox-poll";
+import { pollShipmondo, shipmondoConfig, shipmondoState } from "../../../lib/shipmondo";
 
 type Row = {
   id: string; from_address: string; from_name: string; subject: string; received_at: number;
   verified: number; status: string; order_id: string | null; handled_by: string; updated_at: number;
+  source: string; payload: string | null;
 };
 
 function list(status: string) {
   const db = getRawDb().raw;
   const rows = db
     .prepare(
-      `SELECT id,from_address,from_name,subject,received_at,verified,status,order_id,handled_by,updated_at FROM inbox_messages WHERE status=? ORDER BY received_at ${status === "new" ? "ASC" : "DESC"} LIMIT 200`,
+      `SELECT id,from_address,from_name,subject,received_at,verified,status,order_id,handled_by,updated_at,source,payload FROM inbox_messages WHERE status=? ORDER BY received_at ${status === "new" ? "ASC" : "DESC"} LIMIT 200`,
     )
     .all(status) as Row[];
   const atts = db.prepare("SELECT id,inbox_id,name,bytes FROM inbox_attachments WHERE inbox_id=? ORDER BY name");
-  return rows.map((r) => ({ ...r, attachments: atts.all(r.id) }));
+  return rows.map((r) => ({ ...r, payload: r.payload ? JSON.parse(r.payload) : null, attachments: atts.all(r.id) }));
 }
 
 function counts() {
@@ -45,14 +47,20 @@ export async function GET(request: NextRequest) {
   }
   if (p.get("summary")) return NextResponse.json({ counts: counts() });
   const cfg = inboxConfig();
-  // Henter nye eposter når innboksen åpnes, hvis det er en stund siden sist.
-  if (cfg && p.get("refresh")) {
-    const st = inboxState();
-    if (!st.last_poll_at || Date.now() - st.last_poll_at > 30_000) await pollInbox().catch(() => {});
+  const sm = shipmondoConfig();
+  // Henter nytt når innboksen åpnes, hvis det er en stund siden sist.
+  if (p.get("refresh")) {
+    const st = inboxState(), ss = shipmondoState();
+    await Promise.all([
+      cfg && (!st.last_poll_at || Date.now() - st.last_poll_at > 30_000) ? pollInbox().catch(() => {}) : null,
+      sm?.enabled && (!ss.last_poll_at || Date.now() - ss.last_poll_at > 60_000) ? pollShipmondo().catch(() => {}) : null,
+    ]);
   }
   const status = ["new", "done", "archived"].includes(p.get("status") || "") ? p.get("status")! : "new";
   return NextResponse.json({
-    configured: !!cfg,
+    configured: !!cfg || !!sm?.enabled,
+    emailConfigured: !!cfg,
+    shipmondo: sm ? { enabled: sm.enabled, startDate: sm.startDate, state: shipmondoState() } : null,
     address: inboxAddress(),
     allowed: cfg?.allowed ?? [],
     state: inboxState(),
@@ -67,13 +75,14 @@ export async function POST(request: NextRequest) {
   let body: { action?: string; id?: string; orderId?: string };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Ugyldig forespørsel." }, { status: 400 }); }
   if (body.action === "check") {
-    if (!inboxConfig()) return NextResponse.json({ error: "Innboksen er ikke koblet til en epostkonto." }, { status: 409 });
-    try {
-      const r = await pollInbox();
-      return NextResponse.json({ ok: true, ...r });
-    } catch {
-      return NextResponse.json({ error: inboxState().last_error || "Kunne ikke hente eposter." }, { status: 502 });
-    }
+    const email = inboxConfig(), sm = shipmondoConfig();
+    if (!email && !sm?.enabled) return NextResponse.json({ error: "Innboksen er ikke koblet til epost eller Shipmondo." }, { status: 409 });
+    const errors: string[] = [];
+    let imported = 0, rejected = 0, orders = 0;
+    if (email) try { const r = await pollInbox(); imported = r.imported; rejected = r.rejected; } catch { errors.push("Epost: " + (inboxState().last_error || "kunne ikke hentes")); }
+    if (sm?.enabled) try { orders = (await pollShipmondo()).imported; } catch { errors.push("Shipmondo: " + (shipmondoState().last_error || "kunne ikke hentes")); }
+    if (errors.length && !imported && !orders) return NextResponse.json({ error: errors.join(" · ") }, { status: 502 });
+    return NextResponse.json({ ok: true, imported, rejected, orders, errors });
   }
   const db = getRawDb();
   const row = typeof body.id === "string" ? (db.raw.prepare("SELECT id,subject,status FROM inbox_messages WHERE id=?").get(body.id) as { id: string; subject: string; status: string } | undefined) : undefined;
