@@ -60,6 +60,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </form>
           </>
         )}
+        <p className="lead" style={{ marginTop: 18, marginBottom: 0, fontSize: 12 }}><a href="/personvern">Personvern</a> · <a href="/vilkar">Vilkår</a></p>
       </div>
     </main>
   );
