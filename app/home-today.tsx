@@ -17,7 +17,8 @@ function greeting() {
   return h < 5 ? 'God natt' : h < 10 ? 'God morgen' : h < 17 ? 'Hei' : 'God kveld';
 }
 
-export default function HomeToday({ userName, orders, inboxCount, onOpenOrder, onNavigate, onMarkSent }: {
+export default function HomeToday({ userName, orders, inboxCount, onOpenOrder, onNavigate, onMarkSent, onPickOrder }: {
+  onPickOrder?: (o: PortalOrder) => void;
   userName: string;
   orders: PortalOrder[];
   inboxCount: number;
@@ -58,7 +59,7 @@ export default function HomeToday({ userName, orders, inboxCount, onOpenOrder, o
     })),
     ...toPick.slice(0, 4).map(o => {
       const age = ageDays(o.orderDate);
-      return { key: 'p' + o.id, tag: 'Plukk', tone: 'pick', title: `${o.customer} · ${o.orderNumber}`, sub: `${o.lines.length ? o.lines.reduce((n, l) => n + l.ordered, 0) + ' stk · ' : ''}bestilt ${dateLabel(o.orderDate)}${age >= 2 ? ` · ${age} dager` : ''}`, action: 'Åpne', run: () => onOpenOrder(o) };
+      return { key: 'p' + o.id, tag: 'Plukk', tone: 'pick', title: `${o.customer} · ${o.orderNumber}`, sub: `${o.lines.length ? o.lines.reduce((n, l) => n + l.ordered, 0) + ' stk · ' : ''}bestilt ${dateLabel(o.orderDate)}${age >= 2 ? ` · ${age} dager` : ''}`, action: o.lines.length && onPickOrder && !o.invoiceId ? 'Plukk' : 'Åpne', run: () => (o.lines.length && onPickOrder && !o.invoiceId ? onPickOrder(o) : onOpenOrder(o)) };
     }),
     ...toSend.slice(0, 3).map(o => ({ key: 's' + o.id, tag: 'Send', tone: 'send', title: `${o.customer} · ${o.orderNumber}`, sub: 'Plukket – klar til sending', action: 'Merk sendt', run: () => onMarkSent(o) })),
     ...(low && low.length ? [{ key: 'low', tag: 'Lager', tone: 'stock', title: `${low[0].name} – ${Math.max(0, low[0].available)} tilgjengelig (min. ${low[0].minimum})`, sub: low.length > 1 ? `+ ${low.length - 1} andre varer under minimum` : 'Under minimumsbeholdning', action: 'Se lager', run: () => onNavigate('inventory') }] : []),
