@@ -31,7 +31,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p style={{ fontSize: 14 }}>
           Status: <strong>{bs.connected && bs.hasPassword ? "Aktiv" : "Ikke ferdig satt opp"}</strong>
           {bs.lastOkAt ? <> · Siste vellykkede: {when(bs.lastOkAt)} ({Math.ceil(bs.lastOkBytes / 1024)} kB)</> : null}
-          {bs.lastError && (!bs.lastOkAt || (bs.lastErrorAt || 0) > bs.lastOkAt) ? <span style={{ color: "#a12b2b" }}><br />Siste feil {when(bs.lastErrorAt)}: {bs.lastError}</span> : null}
+          {bs.lastError && (!bs.lastOkAt || (bs.lastErrorAt || 0) > bs.lastOkAt) ? <span style={{ color: "#FF8A8A" }}><br />Siste feil {when(bs.lastErrorAt)}: {bs.lastError}</span> : null}
         </p>
 
         <h3>1. Google-klient {gc ? "✓" : ""}</h3>
@@ -91,7 +91,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
         {cfg && <p style={{ fontSize: 14 }}>
           Status: <strong>{cfg.enabled ? "Aktiv" : "Pauset"}</strong> · API-bruker {cfg.user} · nøkkel ••••{cfg.key.slice(-4)} · henter ordre fra {cfg.startDate.split("-").reverse().join(".")}<br />
-          Sist sjekket {when(st.last_poll_at)}{st.last_error && st.last_poll_at !== st.last_ok_at ? <span style={{ color: "#a12b2b" }}> · Feil: {st.last_error}</span> : null}
+          Sist sjekket {when(st.last_poll_at)}{st.last_error && st.last_poll_at !== st.last_ok_at ? <span style={{ color: "#FF8A8A" }}> · Feil: {st.last_error}</span> : null}
         </p>}
         <form method="post" action="/api/settings/shipmondo">
           <input type="hidden" name="action" value="save" />

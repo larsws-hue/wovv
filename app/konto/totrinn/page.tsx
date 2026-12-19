@@ -27,7 +27,7 @@ export default async function TwoFactorPage({ searchParams }: { searchParams: Pr
         <section className="admin-panel">
           <h2>Totrinnsinnlogging er på ✓</h2>
           <p>Ta vare på disse gjenopprettingskodene, for eksempel skrevet ut eller i en passordhåndterer. Hver kode kan brukes én gang hvis du mister telefonen. <strong>De vises bare nå.</strong></p>
-          <pre style={{ fontSize: 18, lineHeight: 1.8, background: "#f4f7fa", padding: 16, borderRadius: 10, columns: 2 }}>{codes.join("\n")}</pre>
+          <pre style={{ fontSize: 18, lineHeight: 1.8, background: "#1E1E22", padding: 16, borderRadius: 10, columns: 2 }}>{codes.join("\n")}</pre>
           <a className="primary" href="/" style={{ display: "inline-block", padding: "10px 16px", textDecoration: "none" }}>Jeg har tatt vare på kodene – gå til portalen</a>
         </section>
       )}
