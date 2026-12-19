@@ -2,6 +2,9 @@ import "../auth.css";
 import { requireChatGPTUser } from "../chatgpt-auth";
 import { shipmondoConfig, shipmondoState } from "../../lib/shipmondo";
 import { inboxAddress } from "../../lib/inbox-poll";
+import { backupStatus } from "../../lib/nightly-backup";
+import { googleClient } from "../../lib/google-drive";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("nb-NO", { timeZone: "Europe/Oslo", dateStyle: "short", timeStyle: "short" }).format(ms) : "aldri");
@@ -13,11 +16,73 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (!me.isAdmin) return <main className="admin-page">{top}<section className="admin-panel"><p>Bare administratorer kan endre innstillinger.</p></section></main>;
   const cfg = shipmondoConfig();
   const st = shipmondoState();
+  const bs = backupStatus();
+  const gc = googleClient();
+  const h = await headers();
+  const origin = `${(h.get("x-forwarded-proto") || "https").split(",")[0]}://${h.get("x-forwarded-host") || h.get("host")}`;
   return (
     <main className="admin-page">
       {top}
       {sp.ok && <p className="auth-msg ok">{sp.ok}</p>}
       {sp.feil && <p className="auth-msg err">{sp.feil}</p>}
+      <section className="admin-panel" id="sikkerhetskopi">
+        <h2>Sikkerhetskopi til Google Drive</h2>
+        <p className="muted" style={{ marginTop: 0 }}>Hver natt mellom kl. 03 og 07 lages en kryptert kopi av hele portalen (ordre, lager, dokumenter, brukere og innstillinger) i mappen «Wovv sikkerhetskopi» i Google Drive. De 7 siste nettene og én kopi per uke i 8 uker beholdes; eldre slettes automatisk.</p>
+        <p style={{ fontSize: 14 }}>
+          Status: <strong>{bs.connected && bs.hasPassword ? "Aktiv" : "Ikke ferdig satt opp"}</strong>
+          {bs.lastOkAt ? <> · Siste vellykkede: {when(bs.lastOkAt)} ({Math.ceil(bs.lastOkBytes / 1024)} kB)</> : null}
+          {bs.lastError && (!bs.lastOkAt || (bs.lastErrorAt || 0) > bs.lastOkAt) ? <span style={{ color: "#a12b2b" }}><br />Siste feil {when(bs.lastErrorAt)}: {bs.lastError}</span> : null}
+        </p>
+
+        <h3>1. Google-klient {gc ? "✓" : ""}</h3>
+        <form method="post" action="/api/settings/backup">
+          <input type="hidden" name="action" value="client" />
+          <div className="grid2">
+            <div><label htmlFor="g-id">Client ID</label><input id="g-id" name="client_id" defaultValue={gc?.id || ""} required autoComplete="off" /></div>
+            <div><label htmlFor="g-secret">Client secret {gc ? "(la stå tom for å beholde)" : ""}</label><input id="g-secret" name="client_secret" type="password" required={!gc} autoComplete="new-password" /></div>
+          </div>
+          <p className="muted" style={{ fontSize: 13 }}>Godkjent omdirigerings-URI i Google Cloud: <code>{origin}/api/backup/google/callback</code></p>
+          <button className="secondary" type="submit">Lagre Google-klient</button>
+        </form>
+
+        <h3 style={{ marginTop: 22 }}>2. Google Drive {bs.connected ? "✓ tilkoblet" : ""}</h3>
+        {gc ? <div className="inline">
+          <a className="secondary" href="/api/backup/google/start" style={{ display: "inline-block", padding: "9px 14px", textDecoration: "none" }}>{bs.connected ? "Koble til på nytt" : "Koble til Google Drive"}</a>
+          {bs.connected && <form method="post" action="/api/settings/backup"><input type="hidden" name="action" value="disconnect" /><button className="secondary" type="submit">Koble fra</button></form>}
+        </div> : <p className="muted">Lagre Google-klienten først.</p>}
+
+        <h3 style={{ marginTop: 22 }}>3. Passord for sikkerhetskopiene {bs.hasPassword ? "✓" : ""}</h3>
+        <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Kopiene krypteres med dette passordet. Skriv det ned og oppbevar det et trygt sted utenfor portalen – uten passordet kan kopiene ikke åpnes. Endrer du det, gjelder det nye passordet bare for nye kopier.</p>
+        <form method="post" action="/api/settings/backup">
+          <input type="hidden" name="action" value="password" />
+          <div className="grid2">
+            <div><label htmlFor="b-pw">{bs.hasPassword ? "Nytt passord" : "Passord"} (minst 12 tegn)</label><input id="b-pw" name="password" type="password" minLength={12} required autoComplete="new-password" /></div>
+            <div><label htmlFor="b-pw2">Gjenta passord</label><input id="b-pw2" name="password2" type="password" minLength={12} required autoComplete="new-password" /></div>
+          </div>
+          <button className="secondary" type="submit" style={{ marginTop: 12 }}>Lagre passord</button>
+        </form>
+
+        <h3 style={{ marginTop: 22 }}>4. Varsel hvis kopien feiler</h3>
+        <form method="post" action="/api/settings/backup">
+          <input type="hidden" name="action" value="alert" />
+          <div className="inline">
+            <div><label htmlFor="b-mail">Send varsel til</label><input id="b-mail" name="email" type="email" defaultValue={bs.alertEmail} placeholder="din@epost.no" /></div>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontWeight: 600 }}><input type="checkbox" name="test" /> Send testvarsel</label>
+            <button className="secondary" type="submit">Lagre</button>
+          </div>
+        </form>
+
+        <h3 style={{ marginTop: 22 }}>Ta kopi nå</h3>
+        <form method="post" action="/api/settings/backup"><input type="hidden" name="action" value="run" /><button className="primary" type="submit" disabled={!bs.connected || !bs.hasPassword}>Ta sikkerhetskopi nå</button></form>
+
+        <h3 style={{ marginTop: 22 }}>Åpne en kopi</h3>
+        <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Last ned en .wovvbak-fil fra Google Drive og dekrypter den her. Du får en .json-fil som kan leses inn under «Sikkerhetskopi» i portalen.</p>
+        <form method="post" action="/api/settings/backup/decrypt" encType="multipart/form-data" className="inline">
+          <div><label htmlFor="d-file">Fil</label><input id="d-file" name="file" type="file" accept=".wovvbak" required /></div>
+          <div><label htmlFor="d-pw">Passord</label><input id="d-pw" name="password" type="password" required autoComplete="off" /></div>
+          <button className="secondary" type="submit">Dekrypter</button>
+        </form>
+      </section>
       <section className="admin-panel">
         <h2>Shipmondo – privatordre</h2>
         <p className="muted" style={{ marginTop: 0 }}>

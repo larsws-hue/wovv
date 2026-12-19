@@ -4,7 +4,7 @@ import { listUsers } from "../../lib/auth-store";
 
 export const dynamic = "force-dynamic";
 
-const oks: Record<string, string> = { opprettet: "Brukeren er opprettet.", passord: "Passordet er satt.", lagret: "Endringene er lagret." };
+const oks: Record<string, string> = { opprettet: "Brukeren er opprettet.", passord: "Passordet er satt.", lagret: "Endringene er lagret.", totrinn: "Totrinnsinnloggingen er nullstilt. Brukeren må sette den opp på nytt ved neste innlogging (påkrevd for administratorer)." };
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const me = await requireChatGPTUser("/brukere");
@@ -51,6 +51,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 {u.is_admin ? <span className="badge">ADMIN</span> : null}
                 {!u.active ? <span className="badge off">DEAKTIVERT</span> : null}
                 {u.id === me.userId ? <span className="badge">DEG</span> : null}
+                {u.totp_enabled ? <span className="badge">TOTRINN ✓</span> : <span className="badge off">UTEN TOTRINN</span>}
                 <br /><small>{u.username}</small>
               </div>
             </div>
@@ -70,6 +71,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <div><label>Nytt passord</label><input name="password" type="password" minLength={10} required autoComplete="new-password" /></div>
               <button className="secondary" type="submit">Sett passord</button>
             </form>
+            {u.totp_enabled && u.id !== me.userId ? <form method="post" action="/api/auth/users"><input type="hidden" name="action" value="reset2fa" /><input type="hidden" name="id" value={u.id} /><button className="secondary" type="submit">Nullstill totrinnsinnlogging (mistet telefon)</button></form> : null}
           </div>
         ))}
       </section>

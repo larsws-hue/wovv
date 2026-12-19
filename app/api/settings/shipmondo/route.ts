@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return goTo("/innstillinger");
   const me = userForToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!me) return goTo("/login?return_to=%2Finnstillinger");
-  if (!me.is_admin) return goTo("/innstillinger");
+  if (!me.is_admin || !me.totp_enabled) return goTo("/innstillinger");
   const f = await req.formData();
   const back = (k: "ok" | "feil", m: string) => goTo(`/innstillinger?${k}=${encodeURIComponent(m)}`);
   const action = field(f, "action");

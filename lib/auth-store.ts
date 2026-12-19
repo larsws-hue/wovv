@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { getRawDb } from "../db";
+import { newSecret, verifyTotp } from "./totp";
 
 export const SESSION_COOKIE = "wovv_session";
 export const SESSION_DAYS = 30;
@@ -12,6 +13,7 @@ export type AppUser = {
   is_admin: number;
   active: number;
   created_at: number;
+  totp_enabled: number;
 };
 
 const raw = () => getRawDb().raw;
@@ -57,12 +59,12 @@ export function countUsers(): number {
 
 export function listUsers(): AppUser[] {
   return raw()
-    .prepare("SELECT id,username,display_name,is_admin,active,created_at FROM app_users ORDER BY active DESC, display_name COLLATE NOCASE")
+    .prepare("SELECT id,username,display_name,is_admin,active,created_at,totp_enabled FROM app_users ORDER BY active DESC, display_name COLLATE NOCASE")
     .all() as AppUser[];
 }
 
 export function getUser(id: string): AppUser | null {
-  return (raw().prepare("SELECT id,username,display_name,is_admin,active,created_at FROM app_users WHERE id=?").get(id) as AppUser) ?? null;
+  return (raw().prepare("SELECT id,username,display_name,is_admin,active,created_at,totp_enabled FROM app_users WHERE id=?").get(id) as AppUser) ?? null;
 }
 
 export function createUser(input: { username: string; displayName: string; password: string; isAdmin: boolean }): AppUser {
@@ -134,7 +136,7 @@ export function userForToken(token: string | undefined): (AppUser & { tokenHash:
   const tokenHash = hashToken(token);
   const row = raw()
     .prepare(
-      "SELECT u.id,u.username,u.display_name,u.is_admin,u.active,u.created_at FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",
+      "SELECT u.id,u.username,u.display_name,u.is_admin,u.active,u.created_at,u.totp_enabled FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",
     )
     .get(tokenHash, Date.now()) as AppUser | undefined;
   return row ? { ...row, tokenHash } : null;
@@ -158,4 +160,86 @@ export function recordLoginFailure(key: string) {
 }
 export function clearLoginFailures(key: string) {
   failures.delete(key);
+}
+
+// ---------- Totrinnsinnlogging ----------
+
+export function startTotpSetup(userId: string): string {
+  const secret = newSecret();
+  raw().prepare("UPDATE app_users SET totp_pending=?, updated_at=? WHERE id=?").run(secret, Date.now(), userId);
+  return secret;
+}
+export function pendingTotp(userId: string): string | null {
+  const r = raw().prepare("SELECT totp_pending FROM app_users WHERE id=?").get(userId) as { totp_pending: string | null } | undefined;
+  return r?.totp_pending ?? null;
+}
+
+function newRecoveryCodes(): { plain: string[]; hashes: string[] } {
+  const plain = Array.from({ length: 8 }, () => randomBytes(5).toString("hex").toUpperCase().replace(/(.{5})/, "$1-"));
+  return { plain, hashes: plain.map((c) => hashToken(c.replace(/-/g, ""))) };
+}
+
+export function enableTotp(userId: string, code: string): boolean {
+  const secret = pendingTotp(userId);
+  if (!secret) return false;
+  const step = verifyTotp(secret, code);
+  if (step === null) return false;
+  const rc = newRecoveryCodes();
+  raw().prepare("UPDATE app_users SET totp_secret=?, totp_pending=NULL, totp_enabled=1, totp_last_step=?, recovery_codes=?, recovery_show=?, updated_at=? WHERE id=?")
+    .run(secret, step, JSON.stringify(rc.hashes), JSON.stringify(rc.plain), Date.now(), userId);
+  return true;
+}
+
+/** Engangsvisning av gjenopprettingskoder rett etter at totrinn er slått på. */
+export function takeRecoveryCodesToShow(userId: string): string[] | null {
+  const r = raw().prepare("SELECT recovery_show FROM app_users WHERE id=?").get(userId) as { recovery_show: string | null } | undefined;
+  if (!r?.recovery_show) return null;
+  raw().prepare("UPDATE app_users SET recovery_show=NULL WHERE id=?").run(userId);
+  return JSON.parse(r.recovery_show);
+}
+
+export function disableTotp(userId: string) {
+  raw().prepare("UPDATE app_users SET totp_secret=NULL, totp_pending=NULL, totp_enabled=0, totp_last_step=0, recovery_codes='[]', recovery_show=NULL, updated_at=? WHERE id=?").run(Date.now(), userId);
+}
+
+export function remainingRecoveryCodes(userId: string): number {
+  const r = raw().prepare("SELECT recovery_codes FROM app_users WHERE id=?").get(userId) as { recovery_codes: string } | undefined;
+  return r ? (JSON.parse(r.recovery_codes) as string[]).length : 0;
+}
+
+/** Sjekker kode fra appen (samme kode kan ikke brukes to ganger) eller en gjenopprettingskode. */
+export function verifySecondFactor(userId: string, input: string): "totp" | "recovery" | null {
+  const r = raw().prepare("SELECT totp_secret,totp_last_step,recovery_codes FROM app_users WHERE id=? AND totp_enabled=1").get(userId) as
+    { totp_secret: string; totp_last_step: number; recovery_codes: string } | undefined;
+  if (!r) return null;
+  const step = verifyTotp(r.totp_secret, input);
+  if (step !== null && step > Number(r.totp_last_step)) {
+    raw().prepare("UPDATE app_users SET totp_last_step=? WHERE id=?").run(step, userId);
+    return "totp";
+  }
+  const h = hashToken(input.replace(/[\s-]/g, "").toUpperCase());
+  const codes = JSON.parse(r.recovery_codes) as string[];
+  if (codes.includes(h)) {
+    raw().prepare("UPDATE app_users SET recovery_codes=? WHERE id=?").run(JSON.stringify(codes.filter((c) => c !== h)), userId);
+    return "recovery";
+  }
+  return null;
+}
+
+export function createChallenge(userId: string): string {
+  const token = randomBytes(32).toString("base64url");
+  raw().prepare("DELETE FROM app_login_challenges WHERE expires_at<?").run(Date.now());
+  raw().prepare("INSERT INTO app_login_challenges(token_hash,user_id,expires_at,attempts) VALUES(?,?,?,0)").run(hashToken(token), userId, Date.now() + 5 * 60_000);
+  return token;
+}
+export function challengeUser(token: string | undefined): { userId: string; attempts: number } | null {
+  if (!token) return null;
+  const r = raw().prepare("SELECT user_id,attempts FROM app_login_challenges WHERE token_hash=? AND expires_at>?").get(hashToken(token), Date.now()) as { user_id: string; attempts: number } | undefined;
+  return r ? { userId: r.user_id, attempts: Number(r.attempts) } : null;
+}
+export function bumpChallenge(token: string) {
+  raw().prepare("UPDATE app_login_challenges SET attempts=attempts+1 WHERE token_hash=?").run(hashToken(token));
+}
+export function dropChallenge(token: string | undefined) {
+  if (token) raw().prepare("DELETE FROM app_login_challenges WHERE token_hash=?").run(hashToken(token));
 }

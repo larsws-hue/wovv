@@ -17,6 +17,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <form method="post" action="/api/auth/logout"><button className="secondary" type="submit">Logg ut</button></form>
       </section>
       <section className="admin-panel">
+        <h2>Totrinnsinnlogging</h2>
+        <p>{me.totpEnabled ? "På ✓ – du bruker kode fra en app i tillegg til passordet." : "Av. Slå det på for bedre beskyttelse av kontoen din."}</p>
+        <a className="secondary" href="/konto/totrinn" style={{ display: "inline-block", padding: "9px 14px", textDecoration: "none" }}>{me.totpEnabled ? "Administrer" : "Slå på totrinnsinnlogging"}</a>
+      </section>
+      <section className="admin-panel">
         <h2>Bytt passord</h2>
         {sp.ok && <p className="auth-msg ok">Passordet er endret. Andre innlogginger er logget ut.</p>}
         {sp.feil && <p className="auth-msg err">{sp.feil}</p>}

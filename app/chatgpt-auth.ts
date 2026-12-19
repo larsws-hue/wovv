@@ -11,6 +11,7 @@ export type ChatGPTUser = {
   email: string;
   fullName: string | null;
   isAdmin: boolean;
+  totpEnabled: boolean;
 };
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
@@ -23,13 +24,16 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     email: u.username,
     fullName: u.display_name,
     isAdmin: !!u.is_admin,
+    totpEnabled: !!u.totp_enabled,
   };
 }
 
 export async function requireChatGPTUser(returnTo: string): Promise<ChatGPTUser> {
   const user = await getChatGPTUser();
-  if (user) return user;
-  redirect(chatGPTSignInPath(returnTo));
+  if (!user) redirect(chatGPTSignInPath(returnTo));
+  // Administratorer må ha totrinnsinnlogging før de kan bruke portalen.
+  if (user.isAdmin && !user.totpEnabled && !returnTo.startsWith("/konto/totrinn")) redirect("/konto/totrinn?krav=1");
+  return user;
 }
 
 export function safeRelativeReturnPath(value: string | null | undefined): string {
@@ -38,7 +42,7 @@ export function safeRelativeReturnPath(value: string | null | undefined): string
   try {
     const url = new URL(v, "https://app.local");
     if (url.origin !== "https://app.local") return "/";
-    if (url.pathname.startsWith("/login") || url.pathname.startsWith("/api/auth")) return "/";
+    if (url.pathname.startsWith("/login") || url.pathname.startsWith("/api/") || url.pathname.startsWith("/konto/totrinn")) return "/";
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return "/";

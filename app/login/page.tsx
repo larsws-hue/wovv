@@ -11,6 +11,7 @@ const errors: Record<string, string> = {
   kode: "Oppsettkoden er feil.",
   ulike: "Passordene er ikke like.",
   ugyldig: "Forespørselen ble avvist. Prøv igjen.",
+  utlopt: "Innloggingen utløp eller ble avbrutt. Logg inn på nytt.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
