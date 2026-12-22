@@ -47,7 +47,8 @@ export default function PickScreen({ order, products, onClose, onSaved }:{
   const [flash, setFlash] = useState<string|null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const lastScan = useRef<{ code:string; at:number }>({ code:'', at:0 });
-  const countsRef = useRef(counts); countsRef.current = counts;
+  const countsRef = useRef(counts);
+  useEffect(() => { countsRef.current = counts; }, [counts]);
 
   useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(counts)); } catch { /* full eller blokkert */ } }, [counts, storeKey]);
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
